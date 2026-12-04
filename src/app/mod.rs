@@ -1,0 +1,146 @@
+use eframe::egui;
+use std::sync::Arc;
+
+use crate::session::{SessionManager, Session, SessionId};
+use crate::storage::Storage;
+use crate::ui::{SidePanel, MainPanel, StatusBar};
+
+pub struct CodeApp {
+    session_manager: Arc<SessionManager>,
+    storage: Arc<Storage>,
+    side_panel: SidePanel,
+    main_panel: MainPanel,
+    status_bar: StatusBar,
+    selected_session: Option<SessionId>,
+    show_settings: bool,
+    show_new_session: bool,
+}
+
+impl CodeApp {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        // Load previous app state (if any)
+        let storage = Arc::new(Storage::new().expect("Failed to initialize storage"));
+        let session_manager = Arc::new(SessionManager::new(storage.clone()));
+
+        // Load sessions from storage
+        if let Err(e) = session_manager.load_sessions() {
+            eprintln!("Failed to load sessions: {}", e);
+        }
+
+        Self {
+            session_manager,
+            storage,
+            side_panel: SidePanel::new(),
+            main_panel: MainPanel::new(),
+            status_bar: StatusBar::new(),
+            selected_session: None,
+            show_settings: false,
+            show_new_session: false,
+        }
+    }
+}
+
+impl eframe::App for CodeApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Top menu bar
+        egui::TopBottomPanel::top("menu_bar").show(ctx, |ui| {
+            egui::menu::bar(ui, |ui| {
+                ui.menu_button("Datei", |ui| {
+                    if ui.button("Neue Session").clicked() {
+                        self.show_new_session = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Einstellungen").clicked() {
+                        self.show_settings = true;
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Beenden").clicked() {
+                        std::process::exit(0);
+                    }
+                });
+
+                ui.menu_button("Ansicht", |ui| {
+                    ui.checkbox(&mut self.side_panel.show_sessions, "Sessions");
+                    ui.checkbox(&mut self.side_panel.show_tools, "Tools");
+                    ui.checkbox(&mut self.side_panel.show_logs, "Logs");
+                });
+
+                ui.menu_button("Hilfe", |ui| {
+                    if ui.button("Über").clicked() {
+                        // TODO: Show about dialog
+                        ui.close_menu();
+                    }
+                });
+            });
+        });
+
+        // Status bar at bottom
+        egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+            self.status_bar.show(ui, &self.session_manager);
+        });
+
+        // Side panel
+        egui::SidePanel::left("side_panel")
+            .default_width(280.0)
+            .width_range(200.0..=400.0)
+            .show(ctx, |ui| {
+                self.side_panel.show(ui, &self.session_manager, &mut self.selected_session);
+            });
+
+        // Main panel
+        egui::CentralPanel::default().show(ctx, |ui| {
+            self.main_panel.show(ui, &self.session_manager, self.selected_session);
+        });
+
+        // Modal dialogs
+        if self.show_new_session {
+            self.show_new_session_dialog(ctx);
+        }
+
+        if self.show_settings {
+            self.show_settings_dialog(ctx);
+        }
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Save sessions on exit
+        if let Err(e) = self.session_manager.save_sessions() {
+            eprintln!("Failed to save sessions: {}", e);
+        }
+    }
+}
+
+impl CodeApp {
+    fn show_new_session_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_new_session;
+        egui::Window::new("Neue Session erstellen")
+            .open(&mut open)
+            .resizable(false)
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                self.side_panel.show_new_session_form(ui, &mut self.show_new_session, &self.session_manager);
+            });
+        self.show_new_session = open;
+    }
+
+    fn show_settings_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_settings;
+        egui::Window::new("Einstellungen")
+            .open(&mut open)
+            .resizable(false)
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label("Einstellungen kommen bald...");
+                ui.separator();
+                if ui.button("Schließen").clicked() {
+                    self.show_settings = false;
+                }
+            });
+        self.show_settings = open;
+    }
+}
+
+// change 002 - Main app structure with eframe/egui, session management, and UI panels

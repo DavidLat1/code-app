@@ -1,5 +1,4 @@
 use eframe::egui;
-use std::sync::Arc;
 
 mod app;
 mod session;
@@ -35,9 +34,11 @@ fn main() -> anyhow::Result<()> {
         "Code App",
         options,
         Box::new(|cc| Ok(Box::new(CodeApp::new(cc)))),
-    )?;
+    )
+    .map_err(|error| anyhow::anyhow!(error.to_string()))?;
 
     Ok(())
 }
 
 // change 001 - Initial Rust project setup with eframe/egui UI framework
+// change 002 - Convert native window errors into application errors

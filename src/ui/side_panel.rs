@@ -1,4 +1,4 @@
-use egui::{self, Ui, RichText, Color32, Vec2, ScrollArea, TextEdit, Button, Sense};
+use egui::{self, Ui, RichText, Color32, ScrollArea};
 use crate::session::{SessionManager, SessionId};
 
 pub struct SidePanel {
@@ -9,6 +9,7 @@ pub struct SidePanel {
     new_session_name: String,
     new_session_dir: String,
     new_session_desc: String,
+    pub create_requested: bool,
 }
 
 impl SidePanel {
@@ -21,6 +22,7 @@ impl SidePanel {
             new_session_name: String::new(),
             new_session_dir: String::from("."),
             new_session_desc: String::new(),
+            create_requested: false,
         }
     }
 
@@ -59,7 +61,7 @@ impl SidePanel {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if ui.button("➕ Neu").clicked() {
-                        // Signal to show new session dialog
+                        self.create_requested = true;
                     }
                 });
 
@@ -72,7 +74,7 @@ impl SidePanel {
                 };
 
                 ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-                    for session in sessions {
+                    for session in &sessions {
                         let is_selected = *selected_session == Some(session.id);
                         let response = ui.selectable_label(is_selected, format!("📝 {}", session.name));
                         if response.clicked() {
@@ -113,7 +115,7 @@ impl SidePanel {
                     ("Terminal", "terminal"),
                 ];
 
-                for (name, cmd) in tools {
+                for (name, _cmd) in tools {
                     ui.horizontal(|ui| {
                         ui.label(name);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -134,7 +136,7 @@ impl SidePanel {
             });
     }
 
-    pub fn show_new_session_form(&mut self, ui: &mut Ui, show_dialog: &mut bool, session_manager: &SessionManager) {
+    pub fn show_new_session_form(&mut self, ui: &mut Ui, show_dialog: &mut bool, session_manager: &SessionManager, selected_session: &mut Option<SessionId>, error_message: &mut Option<String>) {
         ui.heading("Neue Coding Session");
         ui.separator();
 
@@ -163,14 +165,20 @@ impl SidePanel {
                 if !self.new_session_name.is_empty() {
                     let dir = std::path::PathBuf::from(&self.new_session_dir);
                     match session_manager.create_session(self.new_session_name.clone(), dir) {
-                        Ok(session) => {
+                        Ok(mut session) => {
+                            session.description = self.new_session_desc.clone();
+                            if let Err(error) = session_manager.update_session(session.clone()) {
+                                *error_message = Some(format!("Session konnte nicht gespeichert werden: {error}"));
+                                return;
+                            }
                             println!("Created session: {} ({})", session.name, session.id);
+                            *selected_session = Some(session.id);
                             self.new_session_name.clear();
                             self.new_session_desc.clear();
                             *show_dialog = false;
                         }
                         Err(e) => {
-                            eprintln!("Failed to create session: {}", e);
+                            *error_message = Some(format!("Session konnte nicht erstellt werden: {e}"));
                         }
                     }
                 }
@@ -190,3 +198,4 @@ impl Default for SidePanel {
 }
 
 // change 007 - Side panel with session list, tools, and new session form
+// change 008 - Wire new-session action and persist descriptions with visible errors
